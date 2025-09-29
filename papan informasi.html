@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Papan Informasi Digital Interaktif</title>
+    <!-- Memuat Tailwind CSS untuk styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Menggunakan font Inter secara default */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            margin: 0; /* Penting untuk fullscreen */
+            padding: 0; /* Penting untuk fullscreen */
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden; /* Menghindari scrollbar yang tidak perlu */
+        }
+        
+        /* Keyframes untuk efek blink */
+        @keyframes blink-animation {
+            0%, 100% { background-color: #fff3cd; } /* Warna kuning muda normal */
+            50% { background-color: #ffe69c; } /* Warna kuning lebih cerah (berkedip) */
+        }
+
+        /* Custom styling untuk efek highlight jadwal saat ini */
+        .highlight-row {
+            background-color: #fff3cd; /* Warna kuning muda */
+            font-weight: bold;
+            animation: blink-animation 1.5s infinite alternate; /* Menerapkan animasi blink */
+        }
+
+        /* Mengatur agar Papan Info mengambil seluruh layar */
+        #info-board {
+            z-index: 10; 
+            display: flex; 
+            flex-direction: column;
+            width: 100vw; /* Lebar penuh viewport */
+            height: 100vh; /* Tinggi penuh viewport */
+            border: none; /* Menghapus border agar terlihat seamless */
+            border-radius: 0; /* Menghapus rounded corner */
+            box-shadow: none; /* Menghapus shadow */
+        }
+        /* Animasi sederhana untuk transisi konten */
+        .fade-out {
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+        .fade-in {
+            opacity: 1;
+            transition: opacity 0.5s ease;
+        }
+        
+        /* Style untuk Galeri Gambar (Latar Belakang Penuh) */
+        #image-gallery {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1; /* Di bawah teks utama */
+            overflow: hidden;
+        }
+        .gallery-image {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0;
+            transition: opacity 1s ease-in-out;
+            position: absolute; 
+            top: 0;
+            left: 0;
+        }
+        .gallery-image.active {
+            opacity: 0.5; /* Gambar dibuat transparan agar teks utama terbaca */
+        }
+        
+        /* Memastikan area teks utama berada di atas gambar */
+        #banner-section > .text-center {
+            z-index: 20;
+            padding: 0 8%;
+        }
+
+        /* Overlay Text (Nama Ruangan) - Diposisikan di bawah tengah */
+        #image-overlay-text {
+            /* Positioning dipindah ke inline, ini hanya untuk transisi */
+            transition: opacity 0.5s ease-in-out; 
+        }
+        #image-overlay-text.active {
+            opacity: 1;
+        }
+        
+        /* Teks Berjalan */
+        @keyframes marquee {
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(-100%, 0, 0); }
+        }
+        .animate-marquee {
+            display: inline-block;
+            padding-left: 100%;
+            animation: marquee 15s linear infinite;
+        }
+        
+        /* Gaya baru untuk kolom Kegiatan */
+        .event-detail {
+            font-size: 1.25rem; /* Ukuran teks lebih besar (misalnya 20px) */
+            font-weight: 700; /* Tebal/Bold */
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Elemen Audio untuk Looping Musik (Tersembunyi) -->
+    <!-- Catatan: Musik akan diputar setelah file lokal diunggah dan tombol "Ganti & Putar Musik" ditekan. -->
+    <audio id="background-music" loop>
+        Browser Anda tidak mendukung elemen audio.
+    </audio>
+
+    <!-- Tombol Floating untuk Membuka Panel Kontrol -->
+    <button id="panel-toggle-btn" onclick="toggleControlPanel()" class="fixed top-4 right-4 z-50 p-3 bg-gray-900 text-white rounded-full shadow-lg hover:bg-gray-700 transition duration-300">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6 transition-transform duration-500" id="panel-icon">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h2.25m-3.75 0h2.25z" />
+        </svg>
+    </button>
+
+    <!-- 1. PAPAN INFORMASI (INFO BOARD) - FULL SCREEN -->
+    <div id="info-board" class="bg-white">
+        
+        <!-- BAGIAN BANNER (Mengambil seluruh sisa ruang, setelah dikurangi Ticker) -->
+        <div id="banner-section" class="content-section fade-in flex items-center justify-center flex-grow w-full bg-indigo-600 text-white p-8 relative">
+            
+            <!-- Galeri Gambar Latar Belakang (REVERTED) -->
+            <div id="image-gallery" class="absolute inset-0">
+                <!-- Gambar akan dimasukkan di sini oleh JavaScript -->
+            </div>
+            
+            <!-- Teks Utama -->
+            <div class="text-center z-20">
+                <!-- LOGO AKAN MUNCUL DI SINI -->
+                <img id="logo-display" src="" alt="Logo" class="max-h-32 mx-auto mb-4" style="display:none;">
+                <h1 id="banner-text" class="text-5xl md:text-7xl font-extrabold tracking-tight">Selamat Datang di Papan Informasi!</h1>
+                <p class="mt-4 text-xl md:text-2xl font-light">Informasi terbaru dan jadwal acara harian Anda.</p>
+                <!-- PIMPINAN RAPAT DIHAPUS DARI SINI -->
+            </div>
+            
+            <!-- Overlay Text (Nama Ruangan) - Posisi absolut di bagian bawah -->
+            <div id="image-overlay-text" class="absolute bottom-10 left-1/2 transform -translate-x-1/2 z-20 text-3xl font-bold text-white p-2 text-shadow-lg opacity-0"></div>
+        </div>
+
+        <!-- BAGIAN JADWAL (Tersembunyi Awalnya) (Mengambil seluruh sisa ruang, setelah dikurangi Ticker) -->
+        <div id="schedule-section" class="content-section fade-out hidden flex-col items-start flex-grow w-full p-6 bg-gray-50 text-gray-800">
+            <h2 class="text-3xl font-bold mb-4 border-b-4 border-indigo-500 pb-2">JADWAL ACARA HARI INI</h2>
+            <div class="w-full overflow-y-auto flex-grow">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-indigo-100 sticky top-0">
+                        <tr>
+                            <!-- WAKTU DIGANTI MENJADI RENTANG WAKTU -->
+                            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-600">Rentang Waktu</th> 
+                            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-600">Kegiatan</th>
+                            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-600">Pimpinan</th> 
+                            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-600">Undangan</th> 
+                            <!-- KOLOM STATUS BARU -->
+                            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-600">Status</th>
+                            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-600">Lokasi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="schedule-table-body" class="bg-white divide-y divide-gray-100">
+                        <!-- Jadwal akan dimasukkan di sini oleh JavaScript -->
+                    </tbody>
+                </table>
+                <p id="schedule-empty-message" class="p-4 text-center text-gray-500 hidden">Belum ada jadwal acara.</p>
+            </div>
+        </div>
+
+        <!-- Teks Berjalan (Opsional) -->
+        <div id="ticker-section" class="w-full bg-gray-900 text-white p-2 text-center text-lg font-medium overflow-hidden whitespace-nowrap flex-shrink-0">
+            <span id="ticker-text" class="inline-block animate-marquee">
+                PEMBERITAHUAN: Silakan cek jadwal terbaru di atas. Terima kasih atas partisipasi Anda!
+            </span>
+        </div>
+    </div>
+
+    <!-- 2. PANEL KONTROL (CONTROL PANEL) - Fixed, disembunyikan di luar layar -->
+    <div id="control-panel" class="fixed top-0 right-0 h-full w-80 bg-white p-6 shadow-2xl transition-transform duration-500 transform translate-x-full z-40 overflow-y-auto border-l-4 border-indigo-600">
+        <h1 class="text-2xl font-bold mb-6 text-center text-gray-700">PANEL KONTROL</h1>
+        
+        <!-- KONTROL MUSIK -->
+        <div class="space-y-4 pb-4 border-b border-gray-200 mb-6">
+            <h3 class="text-xl font-semibold text-indigo-600">Kontrol Musik Latar</h3>
+            
+            <div>
+                <label for="music-file-input" class="block text-sm font-medium text-gray-700 mb-1">Pilih File Musik MP3 (Lokal):</label>
+                <!-- Input file untuk memilih file MP3 dari lokal disk -->
+                <input type="file" id="music-file-input" accept="audio/mp3,audio/mpeg" class="w-full p-2 border border-gray-300 rounded-lg bg-gray-50 focus:ring-orange-500 focus:border-orange-500">
+                <button onclick="updateMusicSource()" class="mt-2 w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                    Ganti & Putar Musik
+                </button>
+            </div>
+            <button onclick="toggleMusicPlay()" id="music-toggle-btn" class="w-full bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-2 px-4 rounded-lg transition duration-150">
+                Putar Musik (Saat ini Stop)
+            </button>
+        </div>
+
+
+        <!-- KONTROL BANNER & TIKER -->
+        <div class="space-y-4 pb-4 border-b border-gray-200 mb-6">
+            <h3 class="text-xl font-semibold text-indigo-600">Banner & Ticker</h3>
+            
+            <div>
+                <label for="banner-input" class="block text-sm font-medium text-gray-700 mb-1">Teks Utama Banner:</label>
+                <input type="text" id="banner-input" value="Selamat Datang di Papan Informasi!" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                <button onclick="updateBanner()" class="mt-2 w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                    Ubah Teks Banner
+                </button>
+            </div>
+
+            <div>
+                <label for="ticker-input" class="block text-sm font-medium text-gray-700 mb-1">Teks Berjalan (Ticker):</label>
+                <input type="text" id="ticker-input" value="PEMBERITAHUAN: Silakan cek jadwal terbaru di atas." class="w-full p-2 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                <button onclick="updateTicker()" class="mt-2 w-full bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                    Ubah Teks Ticker
+                </button>
+            </div>
+        </div>
+        
+        <!-- KONTROL PIMPINAN RAPAT BARU -->
+        <div class="space-y-4 pb-4 border-b border-gray-200 mb-6">
+            <h3 class="text-xl font-semibold text-indigo-600">Pimpinan Rapat (Default)</h3>
+            <div>
+                <!-- INPUT INI DIGUNAKAN UNTUK MENGISI NILAI DEFAULT DI TABEL JADWAL -->
+                <label for="meeting-leader-input" class="block text-sm font-medium text-gray-700 mb-1">Nama Pimpinan Rapat/Acara (Default untuk Jadwal):</label>
+                <input type="text" id="meeting-leader-input" placeholder="Masukkan nama pimpinan/pembicara" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-red-500 focus:border-red-500">
+                <button onclick="updateMeetingLeaderDefault()" class="mt-2 w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                    Set Default & Update Jadwal
+                </button>
+                <p class="mt-2 text-xs text-gray-500">Nilai ini akan mengisi kolom 'Pimpinan' pada semua jadwal saat ini.</p>
+            </div>
+        </div>
+
+        <!-- KONTROL LOGO -->
+        <div class="space-y-4 pb-4 border-b border-gray-200 mb-6">
+            <h3 class="text-xl font-semibold text-indigo-600">Manajemen Logo</h3>
+            <div>
+                <label for="logo-file-input" class="block text-sm font-medium text-gray-700 mb-1">Pilih File Logo (JPG, PNG, GIF):</label>
+                <input type="file" id="logo-file-input" accept="image/jpeg,image/png,image/gif" class="w-full p-2 border border-gray-300 rounded-lg bg-gray-50 focus:ring-purple-500 focus:border-purple-500">
+                <button onclick="updateLogo()" class="mt-2 w-full bg-purple-500 hover:bg-purple-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                    Tampilkan Logo
+                </button>
+                <button onclick="removeLogo()" class="mt-2 w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                    Hapus Logo
+                </button>
+            </div>
+        </div>
+
+        <!-- KONTROL GALERI GAMBAR -->
+        <div class="space-y-4 pb-4 border-b border-gray-200 mb-6">
+            <h3 class="text-xl font-semibold text-indigo-600">Manajemen Gambar Ruangan (Input Lokal)</h3>
+            <form id="image-form" class="space-y-3">
+                <label for="image-file" class="block text-sm font-medium text-gray-700 mb-1">Pilih File Gambar:</label>
+                <!-- Input file untuk memilih gambar dari lokal disk -->
+                <input type="file" id="image-file" required accept="image/*" class="w-full p-2 border border-gray-300 rounded-lg bg-gray-50 focus:ring-yellow-500 focus:border-yellow-500">
+                <input type="text" id="image-name" required class="w-full p-2 border border-gray-300 rounded-lg" placeholder="Nama Ruangan (mis. Ruang Rapat Besar)">
+                <button type="submit" class="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                    + Tambah Gambar
+                </button>
+            </form>
+            <div id="current-images-list" class="mt-4 text-sm space-y-2">
+                <!-- Daftar gambar saat ini akan muncul di sini -->
+            </div>
+            <button onclick="clearImages()" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                Hapus Semua Gambar
+            </button>
+        </div>
+
+        <!-- KONTROL JADWAL -->
+        <div class="space-y-4 pb-4 border-b border-gray-200 mb-6">
+            <h3 class="text-xl font-semibold text-indigo-600">Manajemen Jadwal</h3>
+            <form id="schedule-form" class="space-y-3">
+                <div class="flex space-x-2">
+                    <!-- INPUT WAKTU AWAL BARU -->
+                    <input type="time" id="time-start" required class="w-1/2 p-2 border border-gray-300 rounded-lg" placeholder="Waktu Mulai (HH:MM)">
+                    <!-- INPUT WAKTU AKHIR BARU -->
+                    <input type="time" id="time-end" required class="w-1/2 p-2 border border-gray-300 rounded-lg" placeholder="Waktu Selesai (HH:MM)">
+                </div>
+                <input type="text" id="event" required class="w-full p-2 border border-gray-300 rounded-lg" placeholder="Kegiatan (mis. Sesi 1: Pembukaan)">
+                <input type="text" id="location" required class="w-full p-2 border border-gray-300 rounded-lg" placeholder="Lokasi (mis. Aula Utama)">
+                <!-- Input Pimpinan di sini bersifat opsional untuk mengoverride default -->
+                <input type="text" id="leader" class="w-full p-2 border border-gray-300 rounded-lg" placeholder="Pimpinan (Opsional, akan menggunakan default)">
+                <!-- INPUT JUMLAH UNDANGAN BARU -->
+                <input type="number" id="invitations" class="w-full p-2 border border-gray-300 rounded-lg" placeholder="Jumlah Undangan (Opsional)" min="0">
+
+                <button type="submit" class="w-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                    + Tambah Jadwal
+                </button>
+            </form>
+            <button onclick="clearSchedule()" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                Hapus Semua Jadwal
+            </button>
+        </div>
+
+        <!-- KONTROL TAMPILAN -->
+        <div class="space-y-4">
+            <h3 class="text-xl font-semibold text-indigo-600">Pengaturan Tampilan</h3>
+            <button onclick="toggleView()" id="toggle-view-btn" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg transition duration-150">
+                Tampilkan Jadwal
+            </button>
+            <button onclick="toggleAutoCycle()" id="auto-cycle-btn" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg transition duration-150">
+                Stop Siklus Otomatis (20s)
+            </button>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // Referensi Elemen
+        const bannerText = document.getElementById('banner-text');
+        const tickerText = document.getElementById('ticker-text');
+        const bannerInput = document.getElementById('banner-input');
+        const tickerInput = document.getElementById('ticker-input');
+        const scheduleForm = document.getElementById('schedule-form');
+        const scheduleTableBody = document.getElementById('schedule-table-body');
+        const scheduleEmptyMessage = document.getElementById('schedule-empty-message');
+        const bannerSection = document.getElementById('banner-section');
+        const scheduleSection = document.getElementById('schedule-section');
+        const toggleViewBtn = document.getElementById('toggle-view-btn');
+        const autoCycleBtn = document.getElementById('auto-cycle-btn'); 
+        
+        // Referensi Panel Kontrol
+        const controlPanel = document.getElementById('control-panel');
+        const panelToggleBtn = document.getElementById('panel-toggle-btn');
+        const panelIcon = document.getElementById('panel-icon');
+        
+        // Referensi Galeri Gambar
+        const imageGallery = document.getElementById('image-gallery'); 
+        const imageForm = document.getElementById('image-form');
+        const currentImagesList = document.getElementById('current-images-list');
+        const imageOverlayText = document.getElementById('image-overlay-text');
+
+        // Referensi Musik
+        const musicPlayer = document.getElementById('background-music');
+        const musicFileInput = document.getElementById('music-file-input'); // Diubah ke input file
+        const musicToggleBtn = document.getElementById('music-toggle-btn');
+        
+        // Referensi Elemen Logo
+        const logoFileInput = document.getElementById('logo-file-input');
+        const logoDisplay = document.getElementById('logo-display');
+        
+        // Referensi Elemen Pimpinan Rapat (Diubah fungsinya menjadi default)
+        const meetingLeaderInput = document.getElementById('meeting-leader-input');
+        const leaderInputManual = document.getElementById('leader'); // Input Pimpinan di form jadwal
+        // Referensi Elemen Jumlah Undangan
+        const invitationsInputManual = document.getElementById('invitations'); 
+        // Referensi Input Waktu BARU
+        const timeStartInput = document.getElementById('time-start');
+        const timeEndInput = document.getElementById('time-end');
+        
+        let schedule = [];
+        let images = []; // Array untuk menyimpan data gambar { url, name }
+        let currentImageIndex = 0; 
+        let imageCycleInterval = null;
+        let defaultMeetingLeader = ""; // Variabel untuk menyimpan nilai default Pimpinan
+
+        let isBannerVisible = true;
+        let autoCycleInterval = null; 
+        const cycleDuration = 20000; // Durasi siklus konten: 20 detik
+        const imageCycleDuration = 7000; // Durasi siklus gambar: 7 detik
+        let isPanelVisible = false;
+
+        
+        // --- FUNGSIONALITAS KONTROL PANEL ---
+
+        window.toggleControlPanel = () => {
+            if (isPanelVisible) {
+                controlPanel.classList.add('translate-x-full');
+                controlPanel.classList.remove('translate-x-0');
+                panelIcon.classList.remove('rotate-180');
+            } else {
+                controlPanel.classList.remove('translate-x-full');
+                controlPanel.classList.add('translate-x-0');
+                panelIcon.classList.add('rotate-180');
+            }
+            isPanelVisible = !isPanelVisible;
+        };
+
+
+        // --- FUNGSIONALITAS MUSIK ---
+        
+        /**
+         * Mengganti sumber musik dari file lokal dan memutar ulang.
+         */
+        window.updateMusicSource = () => {
+            const file = musicFileInput.files[0];
+
+            if (file) {
+                const reader = new FileReader();
+                
+                reader.onload = (event) => {
+                    const dataUrl = event.target.result; // Base64 string
+                    
+                    musicPlayer.src = dataUrl;
+                    musicPlayer.load(); // Memuat sumber baru
+                    
+                    musicPlayer.play().catch(error => {
+                        console.error("Autoplay diblokir! Klik di layar utama untuk memulai musik.", error);
+                        // Jika autoplay diblokir, tampilkan peringatan di konsol
+                        document.addEventListener('click', () => {
+                            musicPlayer.play();
+                        }, { once: true });
+                    });
+                    musicToggleBtn.textContent = 'Stop Musik';
+                    musicToggleBtn.classList.remove('bg-yellow-500');
+                    musicToggleBtn.classList.add('bg-red-500');
+                };
+                
+                reader.onerror = (error) => {
+                    console.error("Error reading music file:", error);
+                };
+                
+                reader.readAsDataURL(file); // Membaca file sebagai Base64
+            } else {
+                console.warn("Harap pilih file MP3 lokal.");
+            }
+        };
+
+        /**
+         * Memutar atau menghentikan musik.
+         */
+        window.toggleMusicPlay = () => {
+            if (musicPlayer.paused) {
+                musicPlayer.play();
+                musicToggleBtn.textContent = 'Stop Musik';
+                musicToggleBtn.classList.remove('bg-yellow-500');
+                musicToggleBtn.classList.add('bg-red-500');
+            } else {
+                musicPlayer.pause();
+                musicToggleBtn.textContent = 'Putar Musik';
+                musicToggleBtn.classList.remove('bg-red-500');
+                musicToggleBtn.classList.add('bg-yellow-500');
+            }
+        };
+
+
+        // --- FUNGSIONALITAS MANAJEMEN GAMBAR ---
+        
+        /**
+         * Mengganti gambar latar belakang galeri secara berurutan.
+         */
+        function cycleImages() {
+            if (images.length === 0) {
+                imageGallery.innerHTML = '';
+                imageOverlayText.textContent = 'Tambahkan Gambar Ruangan via Panel Kontrol';
+                imageOverlayText.classList.remove('active');
+                return;
+            }
+
+            // Hitung indeks gambar berikutnya
+            currentImageIndex = (currentImageIndex + 1) % images.length;
+            const nextImage = images[currentImageIndex];
+            
+            // Nonaktifkan semua gambar yang sudah ada
+            const existingImages = imageGallery.querySelectorAll('.gallery-image');
+            existingImages.forEach(img => img.classList.remove('active'));
+
+            // Cari gambar yang sesuai atau buat baru
+            let nextImageElement = document.querySelector(`.gallery-image[data-index="${currentImageIndex}"]`);
+            
+            if (!nextImageElement) {
+                // Jika gambar belum ada, buat elemen baru
+                nextImageElement = document.createElement('img');
+                nextImageElement.className = 'gallery-image';
+                nextImageElement.src = nextImage.url;
+                nextImageElement.alt = nextImage.name;
+                nextImageElement.setAttribute('data-index', currentImageIndex);
+                imageGallery.appendChild(nextImageElement);
+            }
+
+            // Aktifkan gambar baru dan perbarui teks overlay
+            nextImageElement.classList.add('active');
+            imageOverlayText.classList.remove('active');
+            
+            setTimeout(() => {
+                 imageOverlayText.textContent = nextImage.name;
+                 imageOverlayText.classList.add('active');
+            }, 500); // Sinkronkan dengan durasi fade-out
+
+            // Hapus elemen gambar lama yang tidak terpakai setelah transisi
+            if (existingImages.length > images.length * 2) {
+                 existingImages[0].remove();
+            }
+        }
+        
+        /**
+         * Memulai siklus pergantian gambar.
+         */
+        function startImageCycle() {
+            if (imageCycleInterval) clearInterval(imageCycleInterval);
+            if (images.length > 0) {
+                cycleImages(); // Panggil sekali segera
+                imageCycleInterval = setInterval(cycleImages, imageCycleDuration);
+            } else {
+                cycleImages(); // Panggil untuk menampilkan pesan kosong
+            }
+        }
+
+        /**
+         * Merender daftar gambar di panel kontrol.
+         */
+        function renderImageList() {
+            currentImagesList.innerHTML = '';
+            images.forEach((img, index) => {
+                const isLocal = img.url.startsWith('data:');
+                const sourceText = isLocal ? 'Data Lokal' : 'URL Eksternal';
+
+                const div = document.createElement('div');
+                div.className = 'flex justify-between items-center p-1 bg-gray-100 rounded';
+                div.innerHTML = `
+                    <span class="truncate">${index + 1}. ${img.name} (${sourceText})</span>
+                    <button onclick="removeImage(${index})" class="text-red-500 hover:text-red-700 text-xs ml-2">
+                        Hapus
+                    </button>
+                `;
+                currentImagesList.appendChild(div);
+            });
+            startImageCycle(); 
+        }
+
+        /**
+         * Menambah gambar baru dari form. (Input file)
+         */
+        imageForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const fileInput = document.getElementById('image-file');
+            const name = document.getElementById('image-name').value.trim();
+            
+            const file = fileInput.files[0];
+            
+            if (file && name) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const dataUrl = event.target.result; // Base64 string
+                    images.push({ url: dataUrl, name });
+                    imageForm.reset();
+                    renderImageList();
+                };
+                reader.onerror = (error) => {
+                    console.error("Error reading file:", error);
+                };
+                reader.readAsDataURL(file); // Membaca file sebagai Base64
+            } else {
+                console.log("Harap pilih file gambar dan masukkan Nama Ruangan.");
+            }
+        });
+        
+        /**
+         * Menghapus satu gambar berdasarkan indeks.
+         */
+        window.removeImage = (index) => {
+            images.splice(index, 1);
+            renderImageList();
+        };
+
+        /**
+         * Menghapus semua gambar.
+         */
+        window.clearImages = () => {
+            images = [];
+            currentImageIndex = 0;
+            renderImageList();
+        };
+
+
+        // --- FUNGSIONALITAS LOGO ---
+
+        /**
+         * Mengubah dan menampilkan logo dari file yang dipilih.
+         */
+        window.updateLogo = () => {
+            const file = logoFileInput.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    logoDisplay.src = event.target.result;
+                    logoDisplay.style.display = 'block';
+                };
+                reader.onerror = (error) => {
+                    console.error("Error reading logo file:", error);
+                };
+                reader.readAsDataURL(file);
+            } else {
+                console.warn("Pilih file logo untuk diunggah.");
+            }
+        };
+
+        /**
+         * Menghapus logo yang sedang ditampilkan.
+         */
+        window.removeLogo = () => {
+            logoDisplay.src = '';
+            logoDisplay.style.display = 'none';
+        };
+        
+        // --- FUNGSIONALITAS PIMPINAN RAPAT (SEKARANG DEFAULT UNTUK TABEL) ---
+
+        /**
+         * Memperbarui default Pimpinan Rapat dan me-render ulang jadwal.
+         */
+        window.updateMeetingLeaderDefault = () => {
+            defaultMeetingLeader = meetingLeaderInput.value.trim();
+            // Opsional: Perbarui semua jadwal yang belum memiliki pimpinan spesifik
+            schedule.forEach(item => {
+                if (!item.leader) {
+                    item.leader = defaultMeetingLeader;
+                }
+            });
+            renderSchedule();
+        };
+
+        // --- FUNGSIONALITAS PENGATURAN KONTEN LAIN ---
+
+        window.updateBanner = () => {
+            bannerText.textContent = bannerInput.value;
+        };
+
+        window.updateTicker = () => {
+            tickerText.textContent = tickerInput.value;
+            const tickerSpan = document.getElementById('ticker-text');
+            tickerSpan.classList.remove('animate-marquee');
+            void tickerSpan.offsetWidth; 
+            tickerSpan.classList.add('animate-marquee');
+        };
+
+        scheduleForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const timeStart = timeStartInput.value;
+            const timeEnd = timeEndInput.value;
+            const event = document.getElementById('event').value;
+            const location = document.getElementById('location').value;
+            // Ambil nilai Pimpinan, gunakan default jika kosong
+            const leader = leaderInputManual.value.trim() || defaultMeetingLeader;
+            // Ambil nilai Jumlah Undangan, default ke 0 jika kosong
+            const invitations = invitationsInputManual.value ? parseInt(invitationsInputManual.value, 10) : 0;
+            
+            // Validasi sederhana
+            if (timeStart >= timeEnd) {
+                alert('Waktu Mulai harus lebih awal dari Waktu Selesai.');
+                return;
+            }
+
+            // Gunakan Waktu Mulai untuk sorting, dan simpan kedua waktu
+            schedule.push({ 
+                time: timeStart, 
+                timeEnd: timeEnd,
+                event, 
+                location, 
+                leader, 
+                invitations 
+            }); 
+            
+            // Urutkan berdasarkan waktu mulai (time)
+            schedule.sort((a, b) => a.time.localeCompare(b.time));
+            scheduleForm.reset();
+            renderSchedule();
+        });
+
+        window.clearSchedule = () => {
+            schedule = [];
+            renderSchedule();
+        };
+
+        function startAutoCycle() {
+            if (autoCycleInterval) return; 
+            autoCycleInterval = setInterval(window.toggleView, cycleDuration);
+            autoCycleBtn.textContent = 'Stop Siklus Otomatis (20s)';
+            autoCycleBtn.classList.remove('bg-gray-500', 'hover:bg-gray-600');
+            autoCycleBtn.classList.add('bg-purple-600', 'hover:bg-purple-700');
+        }
+
+        function stopAutoCycle() {
+            if (autoCycleInterval) {
+                clearInterval(autoCycleInterval);
+                autoCycleInterval = null;
+                autoCycleBtn.textContent = 'Mulai Siklus Otomatis (20s)';
+                autoCycleBtn.classList.remove('bg-purple-600', 'hover:bg-purple-700');
+                autoCycleBtn.classList.add('bg-gray-500', 'hover:bg-gray-600');
+            }
+        }
+
+        window.toggleAutoCycle = () => {
+            if (autoCycleInterval) {
+                stopAutoCycle();
+            } else {
+                startAutoCycle();
+            }
+        };
+
+        window.toggleView = () => {
+            if (isBannerVisible) {
+                // Tampilkan Jadwal
+                bannerSection.classList.remove('fade-in');
+                bannerSection.classList.add('fade-out');
+                
+                setTimeout(() => {
+                    bannerSection.classList.add('hidden');
+                    scheduleSection.classList.remove('hidden', 'fade-out');
+                    scheduleSection.classList.add('fade-in');
+                }, 500); 
+                
+                toggleViewBtn.textContent = 'Tampilkan Banner';
+                
+            } else {
+                // Tampilkan Banner
+                scheduleSection.classList.remove('fade-in');
+                scheduleSection.classList.add('fade-out');
+
+                setTimeout(() => {
+                    scheduleSection.classList.add('hidden');
+                    bannerSection.classList.remove('hidden', 'fade-out');
+                    bannerSection.classList.add('fade-in');
+                }, 500); 
+                
+                toggleViewBtn.textContent = 'Tampilkan Jadwal';
+            }
+            isBannerVisible = !isBannerVisible;
+        };
+        
+        // --- FUNGSIONALITAS RENDERING & OTOMATISASI ---
+
+        function renderSchedule() {
+            scheduleTableBody.innerHTML = '';
+            
+            if (schedule.length === 0) {
+                scheduleEmptyMessage.classList.remove('hidden');
+            } else {
+                scheduleEmptyMessage.classList.add('hidden');
+            }
+
+            const now = new Date();
+            const currentTimeStr = now.toTimeString().split(' ')[0].substring(0, 5); // Format HH:MM
+
+            schedule.forEach((item, index) => {
+                const row = document.createElement('tr');
+                let rowClasses = 'hover:bg-gray-50';
+
+                // Gunakan item.time sebagai waktu mulai, dan item.timeEnd sebagai waktu akhir
+                const startTime = item.time;
+                const endTime = item.timeEnd;
+                let statusHtml;
+                
+                // Logika Status dan Highlight
+                if (currentTimeStr >= startTime && currentTimeStr < endTime) {
+                    // Sedang berjalan (HIGHLIGHT)
+                    rowClasses += ' highlight-row';
+                    statusHtml = '<span class="text-indigo-600 font-bold">BERLANGSUNG</span>';
+                } else if (currentTimeStr >= endTime) {
+                    // Waktu sudah lewat (SELESAI)
+                    statusHtml = '<span class="text-red-600 font-bold">SELESAI</span>';
+                } else {
+                    // Belum dimulai
+                    statusHtml = '-';
+                }
+
+                
+                row.className = rowClasses;
+
+                // Format tampilan Waktu menjadi Rentang Waktu
+                const displayTimeRange = `${startTime} - ${endTime}`;
+
+                // Memasukkan kolom Pimpinan, Jumlah Undangan, dan Status
+                const displayLeader = item.leader || defaultMeetingLeader || '-';
+                const displayInvitations = item.invitations !== undefined ? item.invitations.toString() : '-';
+
+                row.innerHTML = `
+                    <td class="px-4 py-3 whitespace-nowrap">${displayTimeRange}</td>
+                    <td class="px-4 py-3 event-detail">${item.event}</td>
+                    <td class="px-4 py-3 whitespace-nowrap">${displayLeader}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-center font-bold">${displayInvitations}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-center">${statusHtml}</td> 
+                    <td class="px-4 py-3 whitespace-nowrap">${item.location}</td>
+                `;
+                scheduleTableBody.appendChild(row);
+            });
+        }
+        
+        // --- INISIALISASI ---
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            // Data Dummy Jadwal (Update struktur untuk menyertakan timeStart dan timeEnd)
+            schedule.push({ time: '09:00', timeEnd: '10:30', event: 'Sesi Pembukaan & Sambutan', location: 'Aula Utama', leader: 'Bpk. Andrianto', invitations: 150 });
+            schedule.push({ time: '10:30', timeEnd: '12:00', event: 'Lokakarya: Pemasaran Digital', location: 'Ruang Seminar A', leader: 'Ibu Citra Dewi', invitations: 45 });
+            schedule.push({ time: '12:00', timeEnd: '13:30', event: 'Istirahat Siang & Sholat', location: 'Area Kafe', leader: '-', invitations: 300 });
+            schedule.push({ time: '13:30', timeEnd: '15:00', event: 'Sesi Diskusi Panel', location: 'Ruang Seminar B', leader: 'Tim Inti', invitations: 80 });
+            schedule.push({ time: '15:00', timeEnd: '16:30', event: 'Penutupan Acara', location: 'Aula Utama', leader: 'Direktur Utama', invitations: 150 });
+            schedule.sort((a, b) => a.time.localeCompare(b.time));
+
+            // Data Dummy Gambar Ruangan (Menggunakan URL eksternal)
+            images.push({ url: 'https://placehold.co/1920x1080/007bff/ffffff?text=Aula%20Besar', name: 'Aula Besar' });
+            images.push({ url: 'https://placehold.co/1920x1080/28a745/ffffff?text=Ruang%20Rapat%20Eksklusif', name: 'Ruang Rapat Eksklusif' });
+            images.push({ url: 'https://placehold.co/1920x1080/dc3545/ffffff?text=Lobi%20Penyambutan', name: 'Lobi Penyambutan' });
+            
+            renderSchedule();
+            renderImageList(); // Render daftar gambar & mulai siklus gambar
+            
+            startAutoCycle();
+            // Perbarui jadwal setiap 30 detik untuk mengecek status dan highlight
+            setInterval(renderSchedule, 30000); 
+            
+            // Set tombol musik awal
+            musicToggleBtn.textContent = 'Putar Musik (Saat ini Stop)';
+            musicToggleBtn.classList.add('bg-yellow-500');
+        });
+    </script>
+</body>
+</html>
